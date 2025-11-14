@@ -17,6 +17,8 @@ Tastenkürzel:
   S         = Markiere Skydiver-Frame
   P         = Markiere Parachute-Frame
   R         = Reset Markierungen für aktuelles Video
+    J / K     = Schnell vor / zurück (±100 Frames)
+    + / -     = Play-Geschwindigkeit erhöhen / verringern (+: x2, -: /2)
   N         = Nächstes Video (speichert automatisch)
   Q         = Quit (speichert automatisch)
 """
@@ -26,6 +28,7 @@ import cv2
 import pandas as pd
 from tkinter import Tk, filedialog
 import argparse
+from datetime import datetime
 
 VIDEO_EXTENSIONS = ['.mp4', '.avi', '.mov', '.mkv', '.MP4', '.AVI', '.MOV', '.MKV']
 
@@ -48,6 +51,9 @@ class GroundTruthAnnotator:
         # Annotation State
         self.current_frame = 0
         self.playing = False
+        # Playback speed multiplier (1.0 = real time)
+        # increase with '+' (double), decrease with '-' (half)
+        self.play_speed = 1.0
         self.skydiver_frame = None
         self.parachute_frame = None
         
@@ -66,6 +72,8 @@ class GroundTruthAnnotator:
         print("   S             = Markiere SKYDIVER-Frame")
         print("   P             = Markiere PARACHUTE-Frame")
         print("   R             = Reset Markierungen")
+        print("   J / K         = Schnell vor / zurück (±100 Frames)")
+        print("   + / -         = Play-Geschwindigkeit erhöhen / verringern")
         print("   N             = Nächstes Video")
         print("   Q             = Quit")
         print("="*80 + "\n")
@@ -93,47 +101,59 @@ class GroundTruthAnnotator:
         """Zeichnet Frame-Nummer und Markierungen auf das Bild"""
         if frame is None:
             return None
-        
+
         frame = frame.copy()
         h, w = frame.shape[:2]
-        
+
         # Frame-Nummer (groß, oben links)
         frame_text = f"Frame: {self.current_frame} / {self.total_frames}"
-        cv2.putText(frame, frame_text, (20, 60), 
+        cv2.putText(frame, frame_text, (20, 60),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 255, 0), 3)
-        
+
         # Zeitstempel (oben links, unter Frame-Nummer)
         time_seconds = self.current_frame / self.fps
         time_text = f"Time: {time_seconds:.2f}s"
-        cv2.putText(frame, time_text, (20, 110), 
+        cv2.putText(frame, time_text, (20, 110),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
-        
+
+        # Play speed info (oben rechts)
+        speed_text = f"Speed: {self.play_speed}x"
+        text_size = cv2.getTextSize(speed_text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 2)[0]
+        cv2.putText(frame, speed_text, (w - text_size[0] - 20, 60),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 0), 2)
+
+        # Quick controls hint (oben right, below speed)
+        hint_text = "J/K: +/-100  |  +/-: speed"
+        hint_size = cv2.getTextSize(hint_text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)[0]
+        cv2.putText(frame, hint_text, (w - hint_size[0] - 20, 100),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
+
         # Markierungen anzeigen
         y_offset = h - 100
-        
+
         # Skydiver Markierung
         skydiver_text = f"[S] Skydiver: {self.skydiver_frame if self.skydiver_frame is not None else 'not set'}"
         color = (0, 255, 0) if self.skydiver_frame is not None else (0, 0, 255)
-        cv2.putText(frame, skydiver_text, (20, y_offset), 
+        cv2.putText(frame, skydiver_text, (20, y_offset),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
-        
+
         # Highlight wenn wir am markierten Frame sind
         if self.skydiver_frame == self.current_frame:
-            cv2.putText(frame, ">>> SKYDIVER FRAME <<<", (20, y_offset - 40), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
-        
+            cv2.putText(frame, ">>> SKYDIVER FRAME <<<", (20, y_offset - 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
+
         # Parachute Markierung
         y_offset += 50
         parachute_text = f"[P] Parachute: {self.parachute_frame if self.parachute_frame is not None else 'not set'}"
         color = (0, 255, 0) if self.parachute_frame is not None else (0, 0, 255)
-        cv2.putText(frame, parachute_text, (20, y_offset), 
+        cv2.putText(frame, parachute_text, (20, y_offset),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
-        
+
         # Highlight wenn wir am markierten Frame sind
         if self.parachute_frame == self.current_frame:
-            cv2.putText(frame, ">>> PARACHUTE FRAME <<<", (20, y_offset - 40), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
-        
+            cv2.putText(frame, ">>> PARACHUTE FRAME <<<", (20, y_offset - 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
+
         return frame
     
     def _save_annotation(self):
@@ -184,8 +204,9 @@ class GroundTruthAnnotator:
             # Anzeigen
             cv2.imshow(window_name, display_frame)
             
-            # Tastatur-Input (1ms wait für smooth playback)
-            key = cv2.waitKey(1 if self.playing else 0) & 0xFF
+            # Tastatur-Input: Wartezeit abhängig von play state & speed
+            delay_ms = 0 if not self.playing else max(1, int(1000 / (self.fps * self.play_speed)))
+            key = cv2.waitKey(delay_ms) & 0xFF
             
             # Play/Pause
             if key == ord(' '):
@@ -200,6 +221,26 @@ class GroundTruthAnnotator:
             elif key == 81 or key == ord('a'):  # Links-Pfeil oder A
                 self.current_frame = max(self.current_frame - 1, 0)
                 self.playing = False
+
+            # Quick jump +/-100 frames
+            elif key == ord('j') or key == ord('J'):
+                self.current_frame = min(self.current_frame + 100, self.total_frames - 1)
+                self.playing = False
+                print(f"→ Jump +100 -> frame {self.current_frame}")
+
+            elif key == ord('k') or key == ord('K'):
+                self.current_frame = max(self.current_frame - 100, 0)
+                self.playing = False
+                print(f"← Jump -100 -> frame {self.current_frame}")
+
+            # Adjust playback speed
+            elif key == ord('+') or key == ord('='):
+                self.play_speed = self.play_speed * 2.0
+                print(f"⏩ Play speed: {self.play_speed}x")
+
+            elif key == ord('-'):
+                self.play_speed = max(0.25, self.play_speed / 2.0)
+                print(f"⏪ Play speed: {self.play_speed}x")
             
             # Markierungen
             elif key == ord('s') or key == ord('S'):
@@ -252,11 +293,11 @@ def get_video_files(directory):
     return sorted(video_files)
 
 def main():
-    parser = argparse.ArgumentParser(description='Ground Truth Annotation Tool')
+    parser = argparse.ArgumentParser(description='Ground Truth Annotation Tool (Einzel- oder Batch-Annotation). Neue Tasten: J/K = +/-100 Frames, + / - = Geschwindigkeit')
     parser.add_argument('--input', type=str, 
                         help='Video-Datei oder Ordner (optional, sonst Dialog)')
-    parser.add_argument('--output', type=str, default='runs/analysis/ground_truth.csv',
-                        help='Output CSV Datei')
+    parser.add_argument('--output', type=str, default=None,
+                        help='Output CSV Datei (optional). Wenn nicht angegeben: annotate_ground_truth_tool/ground_truth_results/<timestamp>.csv')
     args = parser.parse_args()
     
     # Input bestimmen
@@ -305,9 +346,17 @@ def main():
             print(f"   {i}. {vf.name}")
     
     # Output CSV vorbereiten
-    output_csv = Path(args.output)
+    if args.output:
+        output_csv = Path(args.output)
+    else:
+        # Erstelle timestamped default filename unter ground_truth_results/
+        ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        output_dir = Path("annotate_ground_truth_tool/ground_truth_results")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_csv = output_dir / f"{ts}.csv"
+
     output_csv.parent.mkdir(parents=True, exist_ok=True)
-    
+
     print(f"\n💾 Output CSV: {output_csv.absolute()}\n")
     
     # Videos annotieren
