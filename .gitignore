@@ -95,3 +95,9 @@ desktop.ini
 
 # Wandb (Weigths/Logs von Weights & Biases)
 wandb/
+
+# Results / generated outputs
+results/
+
+# Model binaries (ensure .pt are ignored)
+*.pt
