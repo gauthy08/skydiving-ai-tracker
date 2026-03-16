@@ -1,0 +1,98 @@
+# ============================================================
+# Experiment 2: Rotation Detection Configuration
+# ============================================================
+# Pipeline: Video → YOLOv8n detect → crop → YOLO11-Pose → features → CNN1D/GRU/Algorithmic → postprocess
+# Feature vector: 57 dims per frame (34 keypoint pos + 17 conf + 1 velocity + 5 engineered)
+
+experiment:
+  name: "rotation_detection"
+  seed: 42
+  split_ratios: [0.70, 0.15, 0.15]  # train / val / test
+
+# --- Paths ---
+# Relative paths are resolved relative to base_dir (see config.py)
+paths:
+  base_dir: "C:\\Users\\gauth\\FH\\Master Arbeit"
+  sources:
+    - name: "katar"
+      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_katar_final.csv"
+      video_dir: "Videos für Ground Truth 3 (Katar 2025)"
+    - name: "ravenna"
+      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_ravenna_final.csv"
+      video_dir: "Videos für Ground Truth 2 (Ravenna 2023)"
+  output_dir: "results/rotation_detection"
+  features_dir: "results/rotation_detection/features"
+
+# --- Models ---
+# Detection model for skydiver cropping (YOLOv8n fine-tuned)
+detection_model: "skydiving-ai-tracker/runs/final_n/weights/best.pt"
+
+# Pose models for keypoint extraction (2x3 experiment matrix)
+pose_models:
+  - name: "pose_n"
+    path: "skydiving-ai-tracker/yolo11n-pose.pt"
+  - name: "pose_x"
+    path: "skydiving-ai-tracker/yolo11x-pose.pt"
+
+# --- Feature Extraction ---
+extraction:
+  skydiver_class_id: 2         # DetectionClass.SKYDIVER
+  min_detection_conf: 0.1      # Low conf for tracking, filter later
+  detection_imgsz: 1280
+  detection_iou: 0.7
+  detection_tta: false
+  crop_padding: 0.3            # 30% padding around detected bbox
+  min_keypoint_conf: 0.3       # Keypoints below this → zero-filled
+  fallback:
+    enabled: true              # BBoxFallbackTracker for detection gaps
+    max_gap_frames: 10         # Max frames to bridge without detection
+    use_linear_motion: true
+    max_center_shift_per_frame: 80
+    max_scale_change: 0.15
+    min_seed_detections: 2
+
+# --- Dataset ---
+dataset:
+  window_size: 30              # Frames per sliding window sample
+  stride: 5                    # Sliding window stride (frames)
+  buffer_before: 60            # Frames before first rotation to include
+  buffer_after: 30             # Frames after stop event to include
+  classes: ["NORMAL", "LEFT", "RIGHT", "BACK"]
+
+# --- Training ---
+training:
+  epochs: 80
+  batch_size: 64
+  learning_rate: 0.001
+  patience: 15                 # Early stopping patience (epochs)
+  num_workers: 4
+
+# --- Rotation Detection Methods ---
+# 2x3 matrix: 2 pose models × 3 classifiers
+methods:
+  - name: "Algorithmic"
+    type: "algorithmic"
+  - name: "CNN1D"
+    type: "cnn_1d"
+    filters: [32, 64]
+    kernel_size: 5
+  - name: "GRU"
+    type: "gru"
+    hidden_size: 64
+    num_layers: 2
+    dropout: 0.3
+
+# --- Evaluation ---
+evaluation:
+  tolerances: [5, 10, 15, 30, 45]  # Frame tolerances for event matching
+
+# --- Post-Processing (5-stage cleanup) ---
+# All values in window units (1 window = stride frames)
+postprocessing:
+  median_kernel: 5             # Stage 1: Median filter kernel
+  min_gap: 3                   # Stage 2: Fill gaps shorter than this
+  min_duration: 3              # Stage 3: Remove events shorter than this
+  merge_distance: 5            # Stage 4: Merge same-type events closer than this
+  apply_domain: true           # Stage 5: Domain constraints (max events, position rules)
+  max_events: 6                # Max rotation events per video
+  verbose: false

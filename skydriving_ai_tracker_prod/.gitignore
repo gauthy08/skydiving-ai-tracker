@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Results & Data (reproduce via pipeline)
+results/
+runs/
+*.pt
+*.onnx
+*.engine
+
+# Dataset & Videos (too large for git)
+datasets/
+videos/
+*.mp4
+*.avi
+*.mov
+
+# Intermediate files
+*.npz
+*.pkl
+*.pickle
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+wandb/
+
+# Thesis outputs (keep figures in git, not the docx build artifacts)
+thesis/*.pdf
+thesis/*.tmp

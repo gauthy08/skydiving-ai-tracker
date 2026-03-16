@@ -1,0 +1,75 @@
+# ============================================================
+# Experiment 1: Detection & Event Detection Configuration
+# ============================================================
+# Pipeline: Video → YOLOv8 (n/x) → ByteTrack → EventDetector → exit/canopy frames
+# Evaluation: LOCO cross-validation (Fold 1 = Ravenna intra-type, Fold 2 = Qatar inter-type)
+
+experiment:
+  name: "detection_events"
+  seed: 42
+
+# --- Paths ---
+# Relative paths are resolved relative to base_dir (see config.py)
+paths:
+  base_dir: "C:\\Users\\gauth\\FH\\Master Arbeit"
+  sources:
+    - name: "katar"
+      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_katar_final.csv"
+      video_dir: "Videos für Ground Truth 3 (Katar 2025)"
+      aircraft_type: "helicopter"
+    - name: "ravenna"
+      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_ravenna_final.csv"
+      video_dir: "Videos für Ground Truth 2 (Ravenna 2023)"
+      aircraft_type: "airplane"
+  dataset_dir: "skydiving-ai-tracker/datasets/all"
+  output_dir: "results/detection_events"
+
+# --- YOLO Models ---
+models:
+  - name: "final_n"
+    weights: "skydiving-ai-tracker/runs/final_n/weights/best.pt"
+    base: "yolov8n.pt"
+  - name: "final_x"
+    weights: "skydiving-ai-tracker/runs/final_x/weights/best.pt"
+    base: "yolov8x.pt"
+
+# --- YOLO Training ---
+# Reference only — models are already trained, do not retrain
+training:
+  epochs: 200
+  patience: 30
+  imgsz: 640
+  batch: -1                    # Auto batch size
+  device: "0"
+
+# --- Detection / Tracking ---
+detection:
+  conf: 0.1                   # Run YOLO at low conf, filter per-class later
+  iou: 0.7
+  imgsz: 1280
+  tracker: "bytetrack"
+
+# --- Per-class Thresholds ---
+# Optimal thresholds from threshold_optimizer.py
+thresholds:
+  optimal:
+    skydiver: 0.70
+    canopy: 0.45               # Varies per fold (0.45–0.70)
+  universal:
+    skydiver: 0.70
+    canopy: 0.70               # Cross-domain compromise
+
+# --- Event Detection ---
+event_detection:
+  min_track_age: 3             # Minimum frames before track is considered stable
+
+# --- Evaluation ---
+evaluation:
+  tolerances: [10, 15, 30, 60]  # Frame tolerances for event matching
+  folds:
+    - name: "fold1_ravenna"
+      description: "Intra-type (airplane): train on mixed, test on Ravenna"
+      test_source: "ravenna"
+    - name: "fold2_katar"
+      description: "Inter-type (helicopter): train on airplane, test on Qatar"
+      test_source: "katar"
