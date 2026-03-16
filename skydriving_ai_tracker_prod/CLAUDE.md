@@ -38,7 +38,7 @@ skydiving-ai/
 │   │   ├── __init__.py
 │   │   ├── extract_features.py   # YOLO detect → crop → YOLO-Pose → 57-dim features
 │   │   ├── prepare_dataset.py    # Ground truth + features → labeled sliding windows
-│   │   ├── models.py             # AlgorithmicDetector, CNN1D, GRU, TCN
+│   │   ├── models.py             # AlgorithmicDetector, CNN1D, GRU
 │   │   ├── train_evaluate.py     # Train + evaluate + post-processing comparison
 │   │   ├── postprocess.py        # 5-stage event cleanup (median→gap→minlen→merge→domain)
 │   │   └── visualize_predictions.py # Interactive HTML timeline report
@@ -138,6 +138,50 @@ skydiving-ai/
 - Algorithmic detector has threshold bug (velocity values in normalized feature space)
 - NORMAL class ~50% of windows → inflates accuracy; use rotation-only F1 as primary metric
 - Fragmentation: models predict 8–12 events pre-postprocessing (expected: 6)
+
+## Run Tracking
+
+Every pipeline run is saved under `results/{experiment}/runs/{timestamp}/` — nothing gets overwritten.
+
+**Structure:**
+```
+results/rotation_detection/
+  features/                          # Shared across runs (GPU-expensive)
+    pose_n/*.npz
+    pose_x/*.npz
+  runs/
+    run_log.yaml                     # Index of all runs (editable notes per run)
+    2026-03-17_14-30-22/
+      run_info.yaml                  # Full config snapshot + metadata
+      datasets/
+      models/
+      comparison_report.txt
+      comparison_results.json
+
+results/detection_events/
+  runs/
+    run_log.yaml
+    2026-03-17_15-00-00/
+      run_info.yaml
+      final_n/fold1_ravenna/...
+      threshold_optimization/
+```
+
+**`run_log.yaml`** — central index, editable `notes` field per run:
+```yaml
+runs:
+  - run_id: "2026-03-17_14-30-22"
+    experiment: "rotation_detection"
+    stage: "all"
+    status: "completed"
+    duration_seconds: 1842.5
+    notes: ""                        # ← add comments here
+    metrics: {}
+```
+
+**`run_info.yaml`** — per run, includes full config snapshot and CLI args.
+
+**Implementation:** `src/common/run_tracker.py` patches `cfg["paths"]["output_dir"]` to point to `runs/{run_id}/` after `load_config()`. All library modules write into the run directory without code changes. Feature extraction (.npz) is unaffected (uses separate `features_dir` key).
 
 ## Working Patterns
 
