@@ -205,6 +205,28 @@ def run_yolo_training(cfg: dict, model_name: str) -> Path:
     # ------------------------------------------------------------------
     model = YOLO(base_weights)
 
+    # Build augmentation kwargs from config (if present)
+    aug_cfg: dict = cfg.get("augmentation", {})
+    aug_kwargs: dict = {}
+    if aug_cfg.get("enabled", True):
+        # Pass all augmentation params except 'enabled' directly to YOLO
+        aug_kwargs = {k: v for k, v in aug_cfg.items() if k != "enabled"}
+        if aug_kwargs:
+            print(f"  Augmentation: {aug_kwargs}")
+    else:
+        # Disable all augmentation
+        aug_kwargs = {
+            "augment": False,
+            "mosaic": 0.0,
+            "mixup": 0.0,
+            "fliplr": 0.0,
+            "flipud": 0.0,
+            "hsv_h": 0.0,
+            "hsv_s": 0.0,
+            "hsv_v": 0.0,
+        }
+        print("  Augmentation: disabled")
+
     results = model.train(
         data=str(data_yaml),
         epochs=epochs,
@@ -219,6 +241,7 @@ def run_yolo_training(cfg: dict, model_name: str) -> Path:
         plots=True,
         save_period=10,
         exist_ok=False,
+        **aug_kwargs,
     )
 
     # ------------------------------------------------------------------

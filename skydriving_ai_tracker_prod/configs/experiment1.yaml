@@ -34,13 +34,34 @@ models:
     base: "yolov8x.pt"
 
 # --- YOLO Training ---
-# Reference only — models are already trained, do not retrain
 training:
   epochs: 200
   patience: 30
   imgsz: 640
   batch: -1                    # Auto batch size
   device: "0"
+
+# --- Augmentation ---
+# YOLO built-in augmentation parameters (passed directly to model.train())
+# Set augmentation.enabled: false to train without augmentation
+# See https://docs.ultralytics.com/modes/train/#augmentation-settings
+augmentation:
+  enabled: true
+  # Blur / quality degradation
+  blur: 0.05                   # Probability of applying blur (0.0–1.0)
+  # Geometric transforms
+  degrees: 10.0                # Random rotation range (±degrees)
+  translate: 0.1               # Random translation (fraction of image size)
+  scale: 0.5                   # Random scale gain (±scale)
+  fliplr: 0.5                  # Horizontal flip probability
+  flipud: 0.0                  # Vertical flip probability
+  # Color / exposure
+  hsv_h: 0.015                 # HSV-Hue augmentation (fraction)
+  hsv_s: 0.7                   # HSV-Saturation augmentation
+  hsv_v: 0.4                   # HSV-Value (brightness) augmentation
+  # Mosaic / advanced
+  mosaic: 1.0                  # Mosaic augmentation probability
+  mixup: 0.0                   # MixUp augmentation probability
 
 # --- Detection / Tracking ---
 detection:
