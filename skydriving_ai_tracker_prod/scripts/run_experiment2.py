@@ -7,6 +7,9 @@ Orchestrates the complete pipeline:
   3. train_evaluate    (trains + evaluates all combinations)
   4. visualize         (generates HTML report)
 
+Each run is tracked under results/rotation_detection/runs/{run_id}/.
+Feature extraction outputs are shared (not per-run).
+
 Usage:
     # Full pipeline (both pose models, all methods)
     python scripts/run_experiment2.py --config configs/experiment2.yaml
@@ -20,10 +23,10 @@ Usage:
 """
 
 import argparse
-import sys
-import time
+import traceback
 
 from src.common.config import load_config
+from src.common.run_tracker import start_run, finish_run
 from src.rotation.extract_features import run_extraction
 from src.rotation.prepare_dataset import run_preparation
 from src.rotation.train_evaluate import run_train_evaluate
@@ -46,41 +49,55 @@ def main() -> None:
     cfg = load_config(args.config)
     pose_models = [args.pose] if args.pose else [p["name"] for p in cfg["pose_models"]]
 
-    t_start = time.time()
+    # --- Run Tracking ---
+    run_id, run_dir = start_run(
+        cfg,
+        experiment_name="rotation_detection",
+        stage=args.stage,
+        cli_args={"config": args.config, "stage": args.stage, "pose": args.pose, "method": args.method},
+    )
 
-    # Stage 1: Feature Extraction
-    if args.stage in ("all", "extract"):
-        for pose in pose_models:
+    try:
+        # Stage 1: Feature Extraction (uses features_dir, NOT output_dir → shared)
+        if args.stage in ("all", "extract"):
+            for pose in pose_models:
+                print(f"\n{'=' * 70}")
+                print(f" Stage 1: Feature Extraction ({pose})")
+                print(f"{'=' * 70}")
+                run_extraction(cfg, pose)
+
+        # Stage 2: Dataset Preparation
+        if args.stage in ("all", "prepare"):
+            for pose in pose_models:
+                print(f"\n{'=' * 70}")
+                print(f" Stage 2: Dataset Preparation ({pose})")
+                print(f"{'=' * 70}")
+                run_preparation(cfg, pose)
+
+        # Stage 3+4: Train & Evaluate
+        if args.stage in ("all", "train"):
             print(f"\n{'=' * 70}")
-            print(f" Stage 1: Feature Extraction ({pose})")
+            print(" Stage 3+4: Train & Evaluate")
             print(f"{'=' * 70}")
-            run_extraction(cfg, pose)
+            run_train_evaluate(cfg, pose_name=args.pose, method_name=args.method)
 
-    # Stage 2: Dataset Preparation
-    if args.stage in ("all", "prepare"):
-        for pose in pose_models:
+        # Stage 5: Visualization
+        if args.stage in ("all", "visualize"):
             print(f"\n{'=' * 70}")
-            print(f" Stage 2: Dataset Preparation ({pose})")
+            print(" Stage 5: Visual Report")
             print(f"{'=' * 70}")
-            run_preparation(cfg, pose)
+            run_visualization(cfg)
 
-    # Stage 3+4: Train & Evaluate
-    if args.stage in ("all", "train"):
-        print(f"\n{'=' * 70}")
-        print(" Stage 3+4: Train & Evaluate")
-        print(f"{'=' * 70}")
-        run_train_evaluate(cfg, pose_name=args.pose, method_name=args.method)
+        finish_run(run_dir, "completed", cfg=cfg)
 
-    # Stage 5: Visualization
-    if args.stage in ("all", "visualize"):
-        print(f"\n{'=' * 70}")
-        print(" Stage 5: Visual Report")
-        print(f"{'=' * 70}")
-        run_visualization(cfg)
+    except Exception:
+        finish_run(run_dir, "failed", cfg=cfg)
+        traceback.print_exc()
+        raise
 
-    elapsed = time.time() - t_start
     print(f"\n{'=' * 70}")
-    print(f" PIPELINE COMPLETE ({elapsed / 60:.1f} min)")
+    print(f" RUN COMPLETE: {run_id}")
+    print(f" Results:      {run_dir}")
     print(f"{'=' * 70}")
 
 

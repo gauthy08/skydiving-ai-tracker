@@ -6,6 +6,8 @@ Orchestrates the complete pipeline:
   2. validate     (YOLO + ByteTrack + EventDetector, per-fold)
   3. threshold    (per-class confidence threshold optimization)
 
+Each run is tracked under results/detection_events/runs/{run_id}/.
+
 Usage:
     # Full pipeline (both models, both folds)
     python scripts/run_experiment1.py --config configs/experiment1.yaml
@@ -19,9 +21,10 @@ Usage:
 """
 
 import argparse
-import time
+import traceback
 
 from src.common.config import load_config
+from src.common.run_tracker import start_run, finish_run
 from src.detection.train_yolo import run_yolo_training
 from src.detection.tracking_validation import run_tracking_validation
 from src.detection.threshold_optimizer import run_threshold_optimization
@@ -44,35 +47,55 @@ def main() -> None:
     model_names = [args.model] if args.model else [m["name"] for m in cfg["models"]]
     fold_names = [args.fold] if args.fold else [f["name"] for f in cfg["evaluation"]["folds"]]
 
-    t_start = time.time()
+    # --- Run Tracking ---
+    run_id, run_dir = start_run(
+        cfg,
+        experiment_name="detection_events",
+        stage=args.stage,
+        cli_args={"config": args.config, "stage": args.stage, "model": args.model, "fold": args.fold},
+    )
 
-    # Stage 1: YOLO Training (optional — models are typically pre-trained)
-    if args.stage in ("all", "train"):
-        for model in model_names:
-            print(f"\n{'=' * 70}")
-            print(f" Stage 1: YOLO Training ({model})")
-            print(f"{'=' * 70}")
-            run_yolo_training(cfg, model)
+    # Ensure threshold optimizer outputs also land in the run directory
+    if "threshold_optimizer" not in cfg:
+        cfg["threshold_optimizer"] = {}
+    cfg["threshold_optimizer"]["output_dir"] = str(run_dir / "threshold_optimization")
+    cfg["threshold_optimizer"]["_base_dir"] = cfg["_base_dir"]
 
-    # Stage 2: Tracking Validation
-    if args.stage in ("all", "validate"):
-        for model in model_names:
-            for fold in fold_names:
+    try:
+        # Stage 1: YOLO Training (optional — models are typically pre-trained)
+        if args.stage in ("all", "train"):
+            for model in model_names:
                 print(f"\n{'=' * 70}")
-                print(f" Stage 2: Tracking Validation ({model}, {fold})")
+                print(f" Stage 1: YOLO Training ({model})")
                 print(f"{'=' * 70}")
-                run_tracking_validation(cfg, model, fold)
+                run_yolo_training(cfg, model)
 
-    # Stage 3: Threshold Optimization
-    if args.stage in ("all", "threshold"):
-        print(f"\n{'=' * 70}")
-        print(" Stage 3: Threshold Optimization")
-        print(f"{'=' * 70}")
-        run_threshold_optimization(cfg)
+        # Stage 2: Tracking Validation
+        if args.stage in ("all", "validate"):
+            for model in model_names:
+                for fold in fold_names:
+                    print(f"\n{'=' * 70}")
+                    print(f" Stage 2: Tracking Validation ({model}, {fold})")
+                    print(f"{'=' * 70}")
+                    run_tracking_validation(cfg, model, fold)
 
-    elapsed = time.time() - t_start
+        # Stage 3: Threshold Optimization
+        if args.stage in ("all", "threshold"):
+            print(f"\n{'=' * 70}")
+            print(" Stage 3: Threshold Optimization")
+            print(f"{'=' * 70}")
+            run_threshold_optimization(cfg)
+
+        finish_run(run_dir, "completed", cfg=cfg)
+
+    except Exception:
+        finish_run(run_dir, "failed", cfg=cfg)
+        traceback.print_exc()
+        raise
+
     print(f"\n{'=' * 70}")
-    print(f" PIPELINE COMPLETE ({elapsed / 60:.1f} min)")
+    print(f" RUN COMPLETE: {run_id}")
+    print(f" Results:      {run_dir}")
     print(f"{'=' * 70}")
 
 
