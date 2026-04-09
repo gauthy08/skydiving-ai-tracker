@@ -38,14 +38,22 @@ import yaml
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SCRIPT_DIR.parent
 
-# Read base_dir from experiment1.yaml (same for both experiments)
-_exp1_cfg_path = PROJECT_DIR / "configs" / "experiment1.yaml"
-if _exp1_cfg_path.exists():
-    with open(_exp1_cfg_path, encoding="utf-8") as f:
-        _exp1_cfg = yaml.safe_load(f)
-    BASE_DIR = Path(_exp1_cfg.get("paths", {}).get("base_dir", str(PROJECT_DIR)))
+# Resolve BASE_DIR with the following precedence:
+#   1. SKYDIVING_BASE_DIR environment variable (preferred — works across
+#      worktrees and keeps results outside the repo)
+#   2. paths.base_dir from configs/experiment1.yaml (fallback, repo-local)
+#   3. PROJECT_DIR (last-resort fallback)
+_env_base_dir = os.environ.get("SKYDIVING_BASE_DIR")
+if _env_base_dir:
+    BASE_DIR = Path(_env_base_dir)
 else:
-    BASE_DIR = PROJECT_DIR
+    _exp1_cfg_path = PROJECT_DIR / "configs" / "experiment1.yaml"
+    if _exp1_cfg_path.exists():
+        with open(_exp1_cfg_path, encoding="utf-8") as f:
+            _exp1_cfg = yaml.safe_load(f)
+        BASE_DIR = Path(_exp1_cfg.get("paths", {}).get("base_dir", str(PROJECT_DIR)))
+    else:
+        BASE_DIR = PROJECT_DIR
 
 RESULTS_DIRS: dict[str, Path] = {
     "Detection & Events": BASE_DIR / "results" / "detection_events" / "runs",
