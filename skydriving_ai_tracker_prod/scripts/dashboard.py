@@ -14,6 +14,7 @@ Usage::
 from __future__ import annotations
 
 import csv
+import json
 import os
 import shutil
 import statistics
@@ -259,7 +260,7 @@ st.set_page_config(
 # Navigation
 page = st.sidebar.radio(
     "Navigation",
-    ["📊 Run Overview", "📝 Thesis Results"],
+    ["📊 Run Overview", "📝 Thesis Results", "📝 Thesis Results — Exp 2"],
     index=0,
 )
 
@@ -1885,6 +1886,404 @@ def render_confusion_matrices() -> None:
     """)
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# PAGE 3: Thesis Results — Experiment 2 (Rotation Detection)
+# ═══════════════════════════════════════════════════════════════════════════
+
+EXP2_VARIANTS = ["CNN1D_pose_n", "GRU_pose_n", "CNN1D_pose_x", "GRU_pose_x"]
+EXP2_ROTATION_LABELS = ["LEFT", "RIGHT", "BACK"]
+EXP2_FULL_LABELS = ["NORMAL", "LEFT", "RIGHT", "BACK"]
+
+
+def list_rotation_runs() -> list[dict]:
+    """Return completed rotation_detection runs, newest first.
+
+    Scans BASE_DIR / results / rotation_detection / runs for directories
+    that contain ``comparison_results.json`` and optionally reads
+    ``run_info.yaml`` for metadata.
+    """
+    runs_dir = RESULTS_DIRS["Rotation Detection"]
+    if not runs_dir.exists():
+        return []
+    entries: list[dict] = []
+    for d in sorted(runs_dir.iterdir(), reverse=True):
+        if not d.is_dir():
+            continue
+        results_path = d / "comparison_results.json"
+        if not results_path.exists():
+            continue
+        info: dict = {}
+        info_path = d / "run_info.yaml"
+        if info_path.exists():
+            with open(info_path, encoding="utf-8") as f:
+                info = yaml.safe_load(f) or {}
+        entries.append({
+            "run_id": d.name,
+            "run_dir": d,
+            "status": info.get("status", "unknown"),
+            "duration": info.get("duration_seconds"),
+            "notes": info.get("notes", ""),
+        })
+    return entries
+
+
+@st.cache_data(show_spinner=False)
+def load_exp2_results(run_dir_str: str) -> dict:
+    """Load comparison_results.json for a given run directory."""
+    with open(Path(run_dir_str) / "comparison_results.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _variant_label(variant: str) -> str:
+    """Pretty-print a variant identifier (CNN1D_pose_n → CNN1D + pose_n)."""
+    if "_pose_" in variant:
+        classifier, pose = variant.split("_pose_")
+        return f"{classifier} + pose_{pose}"
+    return variant
+
+
+def render_exp2_model_comparison(data: dict) -> None:
+    """Section 4.2.1 — compact comparison table across all 4 variants."""
+    st.header("4.2.1 Model Comparison")
+    st.markdown(
+        "Rotation-only metrics (LEFT/RIGHT/BACK, NORMAL excluded) plus "
+        "event-level results after post-processing."
+    )
+
+    rows = []
+    for v in EXP2_VARIANTS:
+        if v not in data:
+            continue
+        m = data[v]
+        evt = m.get("event_metrics_agg", {})
+        vids = m.get("videos_tested", 68)
+        rows.append({
+            "Variant": _variant_label(v),
+            "Rot-only F1": f"{m['rotation_only_f1_macro']:.3f}",
+            "Rot-only Acc": f"{m['rotation_only_accuracy']:.3f}",
+            "Class-Acc (pos.)": f"{evt.get('classification_accuracy', 0.0):.3f}",
+            "Videos w/ 6 events": f"{m['videos_with_6_pp']}/{vids}",
+            "Mean events (raw → pp)": (
+                f"{m['mean_events_per_video_raw']:.1f} → "
+                f"{m['mean_events_per_video_pp']:.1f}"
+            ),
+            "Training time (s)": f"{m.get('training_time', 0):.0f}",
+        })
+    df = pd.DataFrame(rows)
+    st.dataframe(df, use_container_width=True, hide_index=True)
+
+    if st.button("💾 Export table", key="exp2_export_comparison"):
+        # Export raw numeric version (not the pre-formatted strings)
+        num_rows = []
+        for v in EXP2_VARIANTS:
+            if v not in data:
+                continue
+            m = data[v]
+            evt = m.get("event_metrics_agg", {})
+            num_rows.append({
+                "variant": v,
+                "classifier": v.split("_pose_")[0],
+                "pose_model": "pose_" + v.split("_pose_")[1],
+                "rotation_only_f1_macro": m["rotation_only_f1_macro"],
+                "rotation_only_accuracy": m["rotation_only_accuracy"],
+                "classification_accuracy_positional": evt.get("classification_accuracy"),
+                "videos_with_6_pp": m["videos_with_6_pp"],
+                "videos_tested": m.get("videos_tested"),
+                "mean_events_raw": m["mean_events_per_video_raw"],
+                "mean_events_pp": m["mean_events_per_video_pp"],
+                "training_time_s": m.get("training_time"),
+            })
+        export_dataframe(pd.DataFrame(num_rows), "exp2_model_comparison")
+
+
+def _plot_confusion_matrix(cm: np.ndarray, labels: list[str], title: str) -> plt.Figure:
+    """Render a normalized confusion matrix as a heatmap."""
+    cm = np.asarray(cm, dtype=np.float64)
+    row_sums = cm.sum(axis=1, keepdims=True)
+    cm_norm = np.divide(cm, row_sums, out=np.zeros_like(cm), where=row_sums > 0)
+
+    fig, ax = plt.subplots(figsize=(5.2, 4.4))
+    im = ax.imshow(cm_norm, cmap="Blues", vmin=0, vmax=1)
+
+    ax.set_xticks(range(len(labels)))
+    ax.set_yticks(range(len(labels)))
+    ax.set_xticklabels(labels)
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("Ground truth")
+    ax.set_title(title)
+
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            count = int(cm[i, j])
+            frac = cm_norm[i, j]
+            color = "white" if frac > 0.5 else "black"
+            ax.text(
+                j, i, f"{count}\n({frac:.2f})",
+                ha="center", va="center", color=color, fontsize=9,
+            )
+
+    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    fig.tight_layout()
+    return fig
+
+
+def render_exp2_confusion_matrix(data: dict) -> None:
+    """Section 4.2.2 — rotation-only confusion matrix for a chosen variant."""
+    st.header("4.2.2 Confusion Matrix (Best Model)")
+    st.markdown(
+        "Rotation-only 3×3 confusion matrix, normalized by row "
+        "(recall per class). Absolute counts shown alongside fractions."
+    )
+
+    available = [v for v in EXP2_VARIANTS if v in data]
+    default_idx = available.index("GRU_pose_x") if "GRU_pose_x" in available else 0
+    variant = st.selectbox(
+        "Variant",
+        options=available,
+        format_func=_variant_label,
+        index=default_idx,
+        key="exp2_cm_variant",
+    )
+
+    cm = data[variant].get("rotation_only_confusion")
+    if cm is None:
+        st.warning(f"No confusion matrix available for {variant}")
+        return
+
+    fig = _plot_confusion_matrix(
+        np.array(cm),
+        EXP2_ROTATION_LABELS,
+        f"Rotation-only Confusion Matrix — {_variant_label(variant)}",
+    )
+    st.pyplot(fig, use_container_width=False)
+
+    if st.button("💾 Export figure", key="exp2_export_cm"):
+        export_figure(fig, f"exp2_confusion_matrix_{variant}")
+    plt.close(fig)
+
+
+def render_exp2_postprocessing_effect(data: dict) -> None:
+    """Section 4.2.3 — raw vs. post-processed event counts per video."""
+    st.header("4.2.3 Post-Processing Effect")
+    st.markdown(
+        "Mean number of detected rotation events per video before and after "
+        "the five-stage post-processing pipeline. The dashed line marks the "
+        "expected count of six rotations per competition video."
+    )
+
+    variants = [v for v in EXP2_VARIANTS if v in data]
+    raw_vals = [data[v]["mean_events_per_video_raw"] for v in variants]
+    pp_vals = [data[v]["mean_events_per_video_pp"] for v in variants]
+    vids_6_raw = [data[v]["videos_with_6_raw"] for v in variants]
+    vids_6_pp = [data[v]["videos_with_6_pp"] for v in variants]
+    vids_total = data[variants[0]].get("videos_tested", 68) if variants else 68
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    x = np.arange(len(variants))
+    width = 0.38
+
+    bars_raw = ax.bar(x - width / 2, raw_vals, width, label="Raw predictions",
+                      color="#c44e52")
+    bars_pp = ax.bar(x + width / 2, pp_vals, width, label="After post-processing",
+                     color="#4c72b0")
+    ax.axhline(6, color="black", linestyle="--", linewidth=1, label="Expected (6)")
+
+    for bar, val in zip(bars_raw, raw_vals):
+        ax.text(bar.get_x() + bar.get_width() / 2, val + 0.3,
+                f"{val:.1f}", ha="center", va="bottom", fontsize=9)
+    for bar, val in zip(bars_pp, pp_vals):
+        ax.text(bar.get_x() + bar.get_width() / 2, val + 0.3,
+                f"{val:.1f}", ha="center", va="bottom", fontsize=9)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([_variant_label(v) for v in variants], rotation=15, ha="right")
+    ax.set_ylabel("Mean rotation events per video")
+    ax.set_title("Post-Processing Effect on Event Counts (68 test videos)")
+    ax.set_ylim(0, max(raw_vals) * 1.15 if raw_vals else 1)
+    ax.legend(loc="upper right")
+    ax.grid(axis="y", linestyle=":", alpha=0.5)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=False)
+
+    # Annotation table with exact-6 counts
+    ann = pd.DataFrame({
+        "Variant": [_variant_label(v) for v in variants],
+        "Videos with 6 events (raw)": [f"{n}/{vids_total}" for n in vids_6_raw],
+        "Videos with 6 events (pp)": [f"{n}/{vids_total}" for n in vids_6_pp],
+    })
+    st.dataframe(ann, use_container_width=True, hide_index=True)
+
+    if st.button("💾 Export figure", key="exp2_export_pp"):
+        export_figure(fig, "exp2_postprocessing_effect")
+    plt.close(fig)
+
+
+def render_exp2_per_position_accuracy(data: dict) -> None:
+    """Section 4.2.4 — per-position classification accuracy (P1–P6)."""
+    st.header("4.2.4 Per-Position Accuracy")
+    st.markdown(
+        "Positional classification accuracy for maneuver positions 1–6. "
+        "Position 3 (the first back loop) is consistently the weakest "
+        "position across all variants."
+    )
+
+    variants = [v for v in EXP2_VARIANTS if v in data]
+    positions = [1, 2, 3, 4, 5, 6]
+    colors = ["#8da0cb", "#66c2a5", "#fc8d62", "#e78ac3"]
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    x = np.arange(len(positions))
+    width = 0.20
+
+    for i, v in enumerate(variants):
+        per_pos = data[v]["event_metrics_agg"].get("per_position_accuracy", {})
+        vals = [per_pos.get(str(p), per_pos.get(p, 0.0)) for p in positions]
+        ax.bar(x + (i - len(variants) / 2 + 0.5) * width, vals, width,
+               label=_variant_label(v), color=colors[i % len(colors)])
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"P{p}" for p in positions])
+    ax.set_ylabel("Classification accuracy")
+    ax.set_title("Per-Position Classification Accuracy")
+    ax.set_ylim(0, 1.05)
+    ax.axhline(1.0, color="gray", linewidth=0.5)
+    ax.legend(loc="lower left", ncol=2, fontsize=8)
+    ax.grid(axis="y", linestyle=":", alpha=0.5)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=False)
+
+    if st.button("💾 Export figure", key="exp2_export_perpos"):
+        export_figure(fig, "exp2_per_position_accuracy")
+    plt.close(fig)
+
+
+def render_exp2_interactive_report(run_dir: Path) -> None:
+    """Section 4.2.5 — embed the per-video visual_report.html."""
+    st.header("4.2.5 Interactive Per-Video Report")
+    html_path = run_dir / "visual_report.html"
+    if not html_path.exists():
+        st.warning(f"visual_report.html not found in {run_dir}")
+        return
+
+    st.markdown(
+        f"Source: `{html_path.name}` — per-video timelines of ground truth "
+        "vs. predictions (raw and post-processed), with event markers."
+    )
+
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        if st.button("🌐 Open in browser", key="exp2_open_html"):
+            webbrowser.open(html_path.as_uri())
+    with col2:
+        st.caption(f"Path: `{html_path}`")
+
+    with open(html_path, encoding="utf-8") as f:
+        html_content = f.read()
+    st.components.v1.html(html_content, height=900, scrolling=True)
+
+
+def render_exp2_key_observations(data: dict) -> None:
+    """Section 4.2.6 — key observations for the thesis discussion."""
+    st.header("4.2.6 Key Observations")
+    best = "GRU_pose_x" if "GRU_pose_x" in data else EXP2_VARIANTS[0]
+    m = data.get(best, {})
+    evt = m.get("event_metrics_agg", {})
+
+    st.markdown(f"""
+- **Best model:** {_variant_label(best)} — rotation-only F1 =
+  **{m.get('rotation_only_f1_macro', 0):.3f}**, positional classification
+  accuracy = **{evt.get('classification_accuracy', 0):.1%}**, correctly
+  detected exactly six events in **{m.get('videos_with_6_pp', 0)}/{m.get('videos_tested', 68)}**
+  test videos.
+- **Pose extractor dominates:** Upgrading from pose_n to pose_x improves
+  rotation-only F1 by roughly 5–6 points; the classifier choice
+  (CNN1D vs. GRU) contributes at most 1 point within the same pose tier.
+- **Post-processing is essential:** Raw classifier predictions produce
+  11.7–17.0 rotation segments per video on average. The five-stage cleanup
+  pipeline consolidates these to ~5.7–5.9 events, matching the expected
+  count of six within ±0.3.
+- **Position 3 (first back loop) is the weakest prediction position** for
+  all variants, reflecting the visual similarity between early back-loop
+  phases and the preceding turns.
+- **BACK is the hardest rotation class:** Recall for BACK in the rotation-only
+  confusion matrix is consistently ~0.80, while LEFT and RIGHT exceed 0.90.
+""")
+
+
+def page_thesis_results_exp2() -> None:
+    """Render the thesis results page for Experiment 2 (rotation detection)."""
+    st.title("📝 Thesis Results — Experiment 2 (Rotation Detection)")
+
+    runs = list_rotation_runs()
+    if not runs:
+        st.error(
+            "No rotation_detection runs with `comparison_results.json` found "
+            f"under `{RESULTS_DIRS['Rotation Detection']}`.\n\n"
+            "Set `SKYDIVING_BASE_DIR` to the directory containing `results/`."
+        )
+        return
+
+    st.sidebar.header("Run Selection")
+    run_labels = [
+        f"{r['run_id']}  {status_badge(r['status'])}"
+        for r in runs
+    ]
+    idx = st.sidebar.selectbox(
+        "Rotation run",
+        options=list(range(len(runs))),
+        format_func=lambda i: run_labels[i],
+        index=0,
+    )
+    selected = runs[idx]
+
+    if selected["notes"]:
+        st.sidebar.caption(f"📝 {selected['notes']}")
+    if selected["duration"]:
+        st.sidebar.caption(f"⏱ {format_duration(selected['duration'])}")
+
+    section = st.sidebar.radio(
+        "Section",
+        [
+            "4.2.1 Model Comparison",
+            "4.2.2 Confusion Matrix",
+            "4.2.3 Post-Processing Effect",
+            "4.2.4 Per-Position Accuracy",
+            "4.2.5 Interactive Report",
+            "4.2.6 Key Observations",
+        ],
+        index=0,
+    )
+
+    if st.sidebar.button("🔄 Refresh", key="exp2_refresh"):
+        st.cache_data.clear()
+        st.rerun()
+
+    st.caption(
+        f"Run: `{selected['run_id']}`  ·  "
+        f"Source: `{selected['run_dir']}`"
+    )
+
+    try:
+        data = load_exp2_results(str(selected["run_dir"]))
+    except Exception as exc:
+        st.error(f"Failed to load comparison_results.json: {exc}")
+        return
+
+    if section == "4.2.1 Model Comparison":
+        render_exp2_model_comparison(data)
+    elif section == "4.2.2 Confusion Matrix":
+        render_exp2_confusion_matrix(data)
+    elif section == "4.2.3 Post-Processing Effect":
+        render_exp2_postprocessing_effect(data)
+    elif section == "4.2.4 Per-Position Accuracy":
+        render_exp2_per_position_accuracy(data)
+    elif section == "4.2.5 Interactive Report":
+        render_exp2_interactive_report(selected["run_dir"])
+    elif section == "4.2.6 Key Observations":
+        render_exp2_key_observations(data)
+
+
 # ---------------------------------------------------------------------------
 # Page routing
 # ---------------------------------------------------------------------------
@@ -1893,3 +2292,5 @@ if page == "📊 Run Overview":
     page_run_overview()
 elif page == "📝 Thesis Results":
     page_thesis_results()
+elif page == "📝 Thesis Results — Exp 2":
+    page_thesis_results_exp2()
