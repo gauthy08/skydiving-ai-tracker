@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import median_filter
 
-from src.common.constants import RotationClass, ROTATION_CLASS_NAMES
+from src.common.constants import ROTATION_CLASS_NAMES
 
 
 # ============================================================================

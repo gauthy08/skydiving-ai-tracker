@@ -17,7 +17,7 @@ Date: December 2024
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from src.common.constants import DETECTION_CLASS_NAMES

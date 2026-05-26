@@ -12,14 +12,13 @@ Labels per frame:
 """
 
 import pickle
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from src.common.config import load_config, resolve_path
-from src.common.constants import N_FEATURES_PER_FRAME, RotationClass
+from src.common.config import resolve_path
+from src.common.constants import RotationClass
 from src.rotation.extract_features import load_ground_truth
 
 

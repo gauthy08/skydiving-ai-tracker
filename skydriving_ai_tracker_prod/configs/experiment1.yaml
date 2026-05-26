@@ -14,31 +14,31 @@ paths:
   base_dir: "C:\\Users\\gauth\\FH\\Master Arbeit"
   sources:
     - name: "katar"
-      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_katar_final.csv"
-      video_dir: "Videos für Ground Truth 3 (Katar 2025)"
+      ground_truth: "data/ground_truth/katar.csv"
+      video_dir: "data/videos/katar"
       aircraft_type: "helicopter"
     - name: "ravenna"
-      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_ravenna_final.csv"
-      video_dir: "Videos für Ground Truth 2 (Ravenna 2023)"
+      ground_truth: "data/ground_truth/ravenna.csv"
+      video_dir: "data/videos/ravenna"
       aircraft_type: "airplane"
-  dataset_dir: "skydiving-ai-tracker/datasets/all"
+  dataset_dir: "data/yolo_training"
   output_dir: "results/detection_events"
 
 # --- YOLO Models ---
 models:
   - name: "final_n"
-    weights: "skydiving-ai-tracker/runs/final_n/weights/best.pt"
-    base: "yolov8n.pt"
+    weights: "skydriving_ai_tracker_prod/models/yolo_detection_n.pt"
+    base: "skydriving_ai_tracker_prod/models/base/yolov8n.pt"
   - name: "final_x"
-    weights: "skydiving-ai-tracker/runs/final_x/weights/best.pt"
-    base: "yolov8x.pt"
+    weights: "skydriving_ai_tracker_prod/models/yolo_detection_x.pt"
+    base: "skydriving_ai_tracker_prod/models/base/yolov8x.pt"
 
 # --- YOLO Training ---
 training:
   epochs: 200
   patience: 30
   imgsz: 640
-  batch: -1                    # Auto batch size
+  batch: 8                     # Fixed batch (auto was too small for YOLOv8x on 8 GB VRAM)
   device: "0"
 
 # --- Augmentation ---
@@ -48,7 +48,7 @@ training:
 augmentation:
   enabled: true
   # Blur / quality degradation
-  blur: 0.05                   # Probability of applying blur (0.0–1.0)
+  #blur: 0.05                  # Disabled — degrades training on already-noisy competition footage
   # Geometric transforms
   degrees: 10.0                # Random rotation range (±degrees)
   translate: 0.1               # Random translation (fraction of image size)
@@ -75,7 +75,7 @@ detection:
 thresholds:
   optimal:
     skydiver: 0.70
-    canopy: 0.45               # Varies per fold (0.45–0.70)
+    canopy: 0.70               # Tuned from grid search (was 0.45 in earlier runs)
   universal:
     skydiver: 0.70
     canopy: 0.70               # Cross-domain compromise
@@ -83,6 +83,24 @@ thresholds:
 # --- Event Detection ---
 event_detection:
   min_track_age: 3             # Minimum frames before track is considered stable
+
+# --- Threshold Optimization ---
+# Searches optimal per-class confidence thresholds on MOT data from a validation run.
+# mot_dir:      path to MOT data (update after each validation run)
+# ground_truth: combined GT CSV with exit/canopy annotations
+threshold_optimizer:
+  mot_dir: "results/detection_events/runs/2026-03-18_23-24-54/final_n/fold1_ravenna/ravenna/mot_data"
+  ground_truth: "data/ground_truth/ravenna.csv"
+  tolerance: 30
+  min_track_age: 3
+  skydiver_range:
+    min: 0.1
+    max: 0.9
+    step: 0.05
+  canopy_range:
+    min: 0.1
+    max: 0.9
+    step: 0.05
 
 # --- Evaluation ---
 evaluation:

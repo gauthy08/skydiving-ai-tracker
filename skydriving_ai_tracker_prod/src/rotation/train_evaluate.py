@@ -29,14 +29,12 @@ from sklearn.metrics import (
 )
 from torch.utils.data import DataLoader, TensorDataset
 
-from src.common.config import load_config, resolve_path
+from src.common.config import resolve_path
 from src.common.constants import RotationClass
 from src.rotation.models import AlgorithmicDetector, create_model
 from src.rotation.postprocess import (
-    RotationPostProcessor,
     aggregate_event_metrics,
     compute_event_level_metrics,
-    events_to_predictions,
     extract_events,
     postprocess_per_video,
 )

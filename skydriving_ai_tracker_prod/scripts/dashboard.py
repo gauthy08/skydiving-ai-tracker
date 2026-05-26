@@ -21,7 +21,6 @@ import statistics
 import subprocess
 import sys
 import webbrowser
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib

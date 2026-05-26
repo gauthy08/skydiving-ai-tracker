@@ -12,50 +12,94 @@ The project builds an AI pipeline for skydiving competition video analysis with 
 
 ## Repository Structure
 
+The git repo root is `C:\Users\gauth\FH\Master Arbeit\` (= `paths.base_dir` in the configs).
+Only `skydriving_ai_tracker_prod/` is tracked in git. Everything else at the top level
+(`data/`, `results/`, `_to_delete/`, `Master Thesis/`, `Archive/`) is ignored via the
+top-level `.gitignore`.
+
 ```
-skydiving-ai/
-├── CLAUDE.md                     # This file
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── configs/
-│   ├── experiment1.yaml          # Detection + Event Detection config
-│   └── experiment2.yaml          # Rotation Detection config
-├── src/
-│   ├── __init__.py
-│   ├── common/
-│   │   ├── __init__.py
-│   │   ├── config.py             # YAML loader, path resolution (BASE_DIR env var)
-│   │   └── constants.py          # Class IDs, class names, shared constants
-│   ├── detection/                # Experiment 1
-│   │   ├── __init__.py
-│   │   ├── train_yolo.py         # YOLOv8 fine-tuning with W&B logging
-│   │   ├── event_detection.py    # Track-based exit/canopy event logic
-│   │   ├── tracking_validation.py # Full validation pipeline (YOLO+ByteTrack+Events)
-│   │   ├── threshold_optimizer.py # Post-hoc confidence threshold sweep
-│   │   └── validation_metrics.py  # P/R/F1, MAE, error statistics, visualizations
-│   ├── rotation/                 # Experiment 2
-│   │   ├── __init__.py
-│   │   ├── extract_features.py   # YOLO detect → crop → YOLO-Pose → 57-dim features
-│   │   ├── prepare_dataset.py    # Ground truth + features → labeled sliding windows
-│   │   ├── models.py             # AlgorithmicDetector, CNN1D, GRU
-│   │   ├── train_evaluate.py     # Train + evaluate + post-processing comparison
-│   │   ├── postprocess.py        # 5-stage event cleanup (median→gap→minlen→merge→domain)
-│   │   └── visualize_predictions.py # Interactive HTML timeline report
-│   └── tools/                    # Standalone utilities
-│       └── annotate_ground_truth.py  # CV2 annotation tool for event frames
-├── scripts/
-│   ├── run_experiment1.py        # End-to-end Experiment 1
-│   ├── run_experiment2.py        # End-to-end Experiment 2
-│   └── generate_figures.py       # Export thesis-quality plots
-├── results/                      # Pipeline outputs (gitignored)
-├── thesis/
-│   ├── figures/                  # Exported plots for thesis
-│   ├── 02_Thesis_Draft.md        # Living thesis draft
-│   └── 03_Technical_Documentation.md
-└── docs/
-    ├── rotation_detection_learnings.md
-    └── 01_Projektplan.md
+C:\Users\gauth\FH\Master Arbeit\         ← BASE_DIR (paths.base_dir)
+│
+├── skydriving_ai_tracker_prod\          ← CODE (in git)
+│   ├── CLAUDE.md, README.md, requirements.txt
+│   ├── .gitignore                       # ignores .venv/, *.pt, results/, runs/, *.npz, ...
+│   ├── configs/
+│   │   ├── experiment1.yaml             # Detection + Event Detection
+│   │   └── experiment2.yaml             # Rotation Detection
+│   ├── src/
+│   │   ├── common/
+│   │   │   ├── config.py                # YAML loader, resolve_path()
+│   │   │   ├── constants.py             # Class IDs, shared constants
+│   │   │   └── run_tracker.py           # Per-run output directory tracking
+│   │   ├── detection/                   # Experiment 1
+│   │   │   ├── train_yolo.py            # YOLOv8 fine-tuning with W&B logging
+│   │   │   ├── event_detection.py       # Track-based exit/canopy event logic
+│   │   │   ├── tracking_validation.py   # Full validation pipeline
+│   │   │   ├── threshold_optimizer.py   # Post-hoc confidence threshold sweep
+│   │   │   └── validation_metrics.py    # P/R/F1, MAE, error statistics, plots
+│   │   ├── rotation/                    # Experiment 2
+│   │   │   ├── extract_features.py      # YOLO detect → crop → YOLO-Pose → 57-dim
+│   │   │   ├── prepare_dataset.py       # GT + features → labeled sliding windows
+│   │   │   ├── models.py                # AlgorithmicDetector, CNN1D, GRU
+│   │   │   ├── train_evaluate.py        # Train + evaluate + postprocess compare
+│   │   │   ├── postprocess.py           # 5-stage event cleanup
+│   │   │   └── visualize_predictions.py # Interactive HTML timeline report
+│   │   └── tools/                       # Standalone utilities (placeholder)
+│   ├── scripts/
+│   │   ├── run_experiment1.py           # End-to-end Experiment 1
+│   │   ├── run_experiment2.py           # End-to-end Experiment 2
+│   │   ├── generate_figures.py          # Export thesis-quality plots
+│   │   ├── dashboard.py                 # Interactive results dashboard
+│   │   └── smoke_test.py                # Sanity-check paths, models, GT, videos
+│   ├── models/                          # YOLO weights (gitignored via *.pt)
+│   │   ├── yolo_detection_n.pt          # YOLOv8n fine-tuned (was final_n/best.pt)
+│   │   ├── yolo_detection_x.pt          # YOLOv8x fine-tuned (was final_x/best.pt)
+│   │   ├── yolo11n-pose.pt              # YOLO11n-Pose (Ultralytics base, kept local)
+│   │   ├── yolo11x-pose.pt              # YOLO11x-Pose
+│   │   └── base/                        # Ultralytics base weights for retraining
+│   │       ├── yolov8n.pt
+│   │       └── yolov8x.pt
+│   ├── thesis/
+│   │   ├── figures/                     # Exported plots for thesis
+│   │   └── tables/
+│   ├── docs/                            # Internal technical notes
+│   └── .venv/                           # Python virtual env (gitignored)
+│
+├── data/                                ← ALL INPUT DATA (top-level, gitignored)
+│   ├── ground_truth/
+│   │   ├── katar.csv                    # 248 videos, event frame annotations
+│   │   └── ravenna.csv                  # 205 videos (semicolon-separated, UTF-8 BOM)
+│   ├── videos/
+│   │   ├── china/                       # 191 videos (5.7 GB) — airplane
+│   │   ├── ravenna/                     # 207 videos (11.3 GB) — airplane
+│   │   └── katar/                       # 266 videos (10.2 GB) — helicopter
+│   ├── yolo_training/                   # READY-TO-USE for YOLOv8 training (25 GB)
+│   │   ├── data.yaml                    # path/train/val/names
+│   │   ├── images/{train,val}/          # 43,081 + 7,427 frames
+│   │   └── labels/{train,val}/          # YOLO-format .txt
+│   ├── yolo_annotations_raw/            # CVAT raw exports (26 GB) for future re-annotation
+│   │   ├── README.txt                   # Which videos were annotated and how
+│   │   ├── source_videos/               # 27 mp4s in CVAT-naming convention
+│   │   └── <27 video folders>/          # obj_train_data/, obj.data, obj.names, train.txt
+│   └── yolo_training_reports/           # Training curves + confusion matrices (14 MB)
+│       └── {final_n, final_x, baseline_model_*, 20260103_extended_events}/
+│
+├── results/                             ← PIPELINE OUTPUTS (top-level, gitignored)
+│   ├── detection_events/
+│   │   └── runs/
+│   │       ├── run_log.yaml
+│   │       └── <timestamp>/run_info.yaml + outputs
+│   └── rotation_detection/
+│       ├── features/                    # Shared across runs (GPU-expensive)
+│       │   ├── pose_n/*.npz
+│       │   └── pose_x/*.npz
+│       └── runs/
+│           ├── run_log.yaml
+│           └── <timestamp>/run_info.yaml + outputs
+│
+├── Master Thesis/                       ← Thesis DOCX/PDF drafts (outside code)
+├── Archive/                             ← Older archived material (not active)
+└── _to_delete/                          ← Old project version, scheduled for deletion
 ```
 
 ## Environment
@@ -110,7 +154,9 @@ skydiving-ai/
 - Aircraft misclassification: tail fin/antenna classified as skydiver in ~5–10 videos
 - Training data imbalance: ~5 helicopter videos vs. hundreds of airplane videos
 
-**Models:** `runs/final_n/weights/best.pt` (YOLOv8n), `runs/final_x/weights/best.pt` (YOLOv8x)
+**Models:** `models/yolo_detection_n.pt` (YOLOv8n), `models/yolo_detection_x.pt` (YOLOv8x).
+Base weights for retraining live in `models/base/`. Pose models for Experiment 2:
+`models/yolo11n-pose.pt`, `models/yolo11x-pose.pt`.
 
 ## Experiment 2: Rotation Detection
 
@@ -193,30 +239,82 @@ runs:
 
 ## Current Phase
 
-Refactoring old code into this clean project structure. Goals:
-1. Reproducible end-to-end pipeline for both experiments
+Repository cleanup is complete (data/, results/, code separated; old project version
+moved to `_to_delete/`). Focus is now on:
+1. Reproducible end-to-end pipeline runs for both experiments
 2. Clean, thesis-quality figures and metrics
 3. Parallel thesis writing with real results
 4. Ability to re-run pipeline on new competition data
 
+Always run `python scripts/smoke_test.py` after any structural change to verify all
+paths, models, GT, and videos are still wired up correctly.
+
+## Pipeline Stages
+
+### Experiment 1: Detection & Events
+
+| Stage | Command | What it does | Output metrics |
+|-------|---------|-------------|----------------|
+| **train** | `--stage train --model final_n` | YOLO fine-tuning on 27 annotated videos | mAP@50, mAP@50-95, per-class AP, loss curves |
+| **validate** | `--stage validate --model final_n` | YOLO+ByteTrack+EventDetector on 453 videos (both folds) | MAE (frames+seconds), F1@tolerances, Detection Rate, MOT data |
+| **threshold** | `--stage threshold` | Grid search over confidence thresholds on saved MOT data | Optimal per-class thresholds, F1 per threshold |
+| **analysis** | `scripts/run_analysis.py <results_dir>` | Interactive HTML report with worst cases + confidence curves | analysis_report.html |
+
+Without `--stage`, all stages run sequentially (train → validate → threshold).
+
+### Experiment 2: Rotation Detection
+
+| Stage | Command | What it does | Output |
+|-------|---------|-------------|--------|
+| **extract** | `--stage extract --pose pose_n` | YOLO detect → crop → YOLO-Pose → keypoints | .npz per video (shared, not per-run) |
+| **prepare** | `--stage prepare --pose pose_n` | Features + GT → labeled sliding windows | dataset_{pose}.pkl |
+| **train** | `--stage train --method GRU` | Train+evaluate classifier, 5-stage postprocessing | Models, metrics, comparison report |
+| **visualize** | `--stage visualize` | Interactive HTML timeline (GT vs predictions) | HTML report |
+
+Without `--stage`, all stages run sequentially.
+
 ## Commands
 
-```bash
+All commands run from `skydriving_ai_tracker_prod/` as working directory.
+
+```powershell
 # Activate venv
 .venv\Scripts\activate          # Windows PowerShell
 
-# Experiment 2 full pipeline
-python scripts/run_experiment2.py --config configs/experiment2.yaml
+# Sanity-check before anything (verifies all paths, models, GT, videos)
+python scripts\smoke_test.py
 
-# Experiment 2 specific stage
-python scripts/run_experiment2.py --config configs/experiment2.yaml --stage extract --pose pose_x
-python scripts/run_experiment2.py --config configs/experiment2.yaml --stage train --method GRU
+# End-to-end mini smoke (1 video through Exp 1 + Exp 2 + dashboard)
+python scripts\e2e_smoke.py
 
-# Experiment 1 validation
-python scripts/run_experiment1.py --config configs/experiment1.yaml --model final_n --fold 1
+# --- Experiment 1 ---
+# Full pipeline (both models, both folds)
+python scripts\run_experiment1.py --config configs\experiment1.yaml
 
-# Generate thesis figures
-python scripts/generate_figures.py --config configs/experiment2.yaml --output thesis/figures/
+# Individual stages
+python scripts\run_experiment1.py --config configs\experiment1.yaml --stage train --model final_n
+python scripts\run_experiment1.py --config configs\experiment1.yaml --stage train --model final_x
+python scripts\run_experiment1.py --config configs\experiment1.yaml --stage validate --model final_n
+python scripts\run_experiment1.py --config configs\experiment1.yaml --stage validate
+python scripts\run_experiment1.py --config configs\experiment1.yaml --stage threshold
+
+# Analysis report (interactive HTML)
+python scripts\run_analysis.py "results\detection_events\runs\<run_id>\final_n\fold1_ravenna\ravenna"
+python scripts\run_analysis.py "results\detection_events\runs\<run_id>\final_n\fold1_ravenna\ravenna" --exit-threshold 0.70 --canopy-threshold 0.45
+
+# --- Experiment 2 ---
+# Full pipeline (both pose models, all methods)
+python scripts\run_experiment2.py --config configs\experiment2.yaml
+
+# Individual stages
+python scripts\run_experiment2.py --config configs\experiment2.yaml --stage extract --pose pose_x
+python scripts\run_experiment2.py --config configs\experiment2.yaml --stage train --method GRU
+
+# --- Figures ---
+python scripts\generate_figures.py --config configs\experiment2.yaml --output thesis\figures\
+
+# --- Dashboard ---
+streamlit run scripts\dashboard.py
 ```
 
 ## Do NOT

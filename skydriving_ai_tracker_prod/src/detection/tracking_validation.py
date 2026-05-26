@@ -16,7 +16,6 @@ import traceback
 import warnings
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 import cv2
 import numpy as np
@@ -25,14 +24,13 @@ from ultralytics import YOLO
 
 warnings.filterwarnings("ignore", category=UserWarning)
 
-from src.common.config import load_config, resolve_path
+from src.common.config import resolve_path
 from src.common.constants import DetectionClass, DETECTION_CLASS_NAMES
 from src.detection.event_detection import EventDetector, FrameDetections, DetectedEvent
 from src.detection.validation_metrics import (
     EventResult,
     EventMetricsCalculator,
     ErrorStatisticsCalculator,
-    TrackingAnalyzer,
     BatchTrackingAnalyzer,
     ValidationVisualizer,
     ValidationReportGenerator,

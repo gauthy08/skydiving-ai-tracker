@@ -21,7 +21,13 @@ Usage:
 """
 
 import argparse
+import sys
 import traceback
+from pathlib import Path
+
+# Allow `python scripts/run_experiment1.py` from project root by adding
+# the project root (parent of scripts/) to sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.common.config import load_config
 from src.common.run_tracker import start_run, finish_run

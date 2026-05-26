@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from ultralytics import YOLO
 
-from src.common.config import load_config, resolve_path
+from src.common.config import resolve_path
 
 
 # ============================================================================

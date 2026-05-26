@@ -14,7 +14,12 @@ Usage:
 """
 
 import argparse
+import sys
 from pathlib import Path
+
+# Allow `python scripts/generate_figures.py` from project root by adding
+# the project root (parent of scripts/) to sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import matplotlib
 matplotlib.use("Agg")

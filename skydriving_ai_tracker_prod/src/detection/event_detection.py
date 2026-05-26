@@ -15,9 +15,8 @@ Used by:
 - generate_cvat_predictions.py (optional, for clean pre-annotations)
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
-from enum import IntEnum
 import numpy as np
 
 from src.common.constants import DetectionClass, DETECTION_CLASS_NAMES

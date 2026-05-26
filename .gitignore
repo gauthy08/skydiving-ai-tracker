@@ -1,0 +1,11 @@
+# Top-level .gitignore for "Master Arbeit/"
+# The only tracked content lives in skydriving_ai_tracker_prod/.
+# Everything else at top level is data, build outputs, archives, or thesis docs
+# and must NOT be committed.
+
+# Ignore everything at top level...
+/*
+
+# ...except the project code folder (has its own .gitignore inside)
+!/skydriving_ai_tracker_prod/
+!/.gitignore

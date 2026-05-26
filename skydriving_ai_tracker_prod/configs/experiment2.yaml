@@ -15,24 +15,24 @@ paths:
   base_dir: "C:\\Users\\gauth\\FH\\Master Arbeit"
   sources:
     - name: "katar"
-      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_katar_final.csv"
-      video_dir: "Videos für Ground Truth 3 (Katar 2025)"
+      ground_truth: "data/ground_truth/katar.csv"
+      video_dir: "data/videos/katar"
     - name: "ravenna"
-      ground_truth: "skydiving-ai-tracker/annotate_ground_truth_tool/ground_truth_results/gesamt_ground_truth_ravenna_final.csv"
-      video_dir: "Videos für Ground Truth 2 (Ravenna 2023)"
+      ground_truth: "data/ground_truth/ravenna.csv"
+      video_dir: "data/videos/ravenna"
   output_dir: "results/rotation_detection"
   features_dir: "results/rotation_detection/features"
 
 # --- Models ---
 # Detection model for skydiver cropping (YOLOv8n fine-tuned)
-detection_model: "skydiving-ai-tracker/runs/final_n/weights/best.pt"
+detection_model: "skydriving_ai_tracker_prod/models/yolo_detection_n.pt"
 
 # Pose models for keypoint extraction (2x3 experiment matrix)
 pose_models:
   - name: "pose_n"
-    path: "skydiving-ai-tracker/yolo11n-pose.pt"
+    path: "skydriving_ai_tracker_prod/models/yolo11n-pose.pt"
   - name: "pose_x"
-    path: "skydiving-ai-tracker/yolo11x-pose.pt"
+    path: "skydriving_ai_tracker_prod/models/yolo11x-pose.pt"
 
 # --- Feature Extraction ---
 extraction:
@@ -68,10 +68,9 @@ training:
   num_workers: 4
 
 # --- Rotation Detection Methods ---
-# 2x3 matrix: 2 pose models × 3 classifiers
+# 2x2 matrix: 2 pose models × 2 classifiers
 methods:
-  - name: "Algorithmic"
-    type: "algorithmic"
+  # Algorithmic baseline removed — superseded by CNN1D/GRU, no longer needed
   - name: "CNN1D"
     type: "cnn_1d"
     filters: [32, 64]

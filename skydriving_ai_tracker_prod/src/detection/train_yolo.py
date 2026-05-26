@@ -74,7 +74,8 @@ def log_results_to_wandb(results_csv: Path) -> None:
         return
 
     df = pd.read_csv(results_csv)
-    df = df.apply(pd.to_numeric, errors="ignore")
+    for col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
 
     for idx, row in df.iterrows():
         epoch = int(row.get("epoch", idx))
