@@ -1,0 +1,119 @@
+# ============================================================
+# Demo / Presentation Video Pipeline Configuration
+# ============================================================
+# One video -> best detection + events + pose + rotation, rendered as annotated MP4.
+# Self-contained: mirrors the relevant values from experiment1/2 configs so the demo
+# does not depend on them at runtime. See docs/demo_pipeline_spec.md.
+
+experiment:
+  name: "demo"
+  seed: 42
+
+paths:
+  base_dir: "C:\\Users\\gauth\\FH\\Master Arbeit"
+  # Ground-truth sources used for auto-lookup by video name (katar_*, ravenna_*).
+  sources:
+    - name: "katar"
+      ground_truth: "data/ground_truth/katar.csv"
+      video_dir: "data/videos/katar"
+    - name: "ravenna"
+      ground_truth: "data/ground_truth/ravenna.csv"
+      video_dir: "data/videos/ravenna"
+  output_dir: "results/demo"
+
+# --- Models ---
+# "best" (x) is the default; "fast" (n) is the speed alternative.
+models:
+  x:
+    detection: "skydriving_ai_tracker_prod/models/yolo_detection_x.pt"
+    pose: "skydriving_ai_tracker_prod/models/yolo11x-pose.pt"
+    rotation: "results/rotation_detection/runs/2026-04-03_09-50-39/models/GRU_pose_x.pt"
+  n:
+    detection: "skydriving_ai_tracker_prod/models/yolo_detection_n.pt"
+    pose: "skydriving_ai_tracker_prod/models/yolo11n-pose.pt"
+    rotation: "results/rotation_detection/runs/2026-04-03_09-50-39/models/GRU_pose_n.pt"
+
+# Rotation classifier architecture (must match the trained checkpoint).
+rotation_model:
+  type: "gru"
+  hidden_size: 64
+  num_layers: 2
+  dropout: 0.3
+
+# --- Detection / Tracking (mirrors experiment1.yaml) ---
+detection:
+  conf: 0.1                     # Run YOLO low, filter per-class for display
+  iou: 0.7
+  imgsz: 1280
+  tracker: "bytetrack"
+
+# Per-class display threshold (only classes >= threshold are drawn).
+# Default 0.7, overridable via --det-threshold.
+display_threshold: 0.7
+
+# --- Event detection (mirrors experiment1.yaml) ---
+event_detection:
+  min_track_age: 3
+
+# --- Feature extraction for pose + rotation (mirrors experiment2.yaml) ---
+extraction:
+  skydiver_class_id: 2          # DetectionClass.SKYDIVER
+  min_detection_conf: 0.1
+  # Fixed detector for the ROTATION pose crop, independent of the display/event
+  # model set. Experiment 2 always extracted pose features with yolo_detection_n
+  # via predict() (frame-by-frame), so the rotation classifier sees identical
+  # inputs in the demo. The display/event detection still uses the selected
+  # model set's .track() pass (Experiment 1). See docs/demo_pipeline_spec.md §7.
+  detection_model: "skydriving_ai_tracker_prod/models/yolo_detection_n.pt"
+  detection_iou: 0.7            # mirrors experiment2.yaml
+  detection_imgsz: 1280         # mirrors experiment2.yaml
+  detection_tta: false          # mirrors experiment2.yaml
+  crop_padding: 0.3
+  min_keypoint_conf: 0.3
+  fallback:
+    enabled: true
+    max_gap_frames: 10
+    use_linear_motion: true
+    max_center_shift_per_frame: 80
+    max_scale_change: 0.15
+    min_seed_detections: 2
+
+# --- Rotation windowing (mirrors experiment2.yaml) ---
+dataset:
+  window_size: 30
+  stride: 5
+  buffer_before: 60
+  buffer_after: 30
+  min_pose_rate_per_window: 0.5
+  classes: ["NORMAL", "LEFT", "RIGHT", "BACK"]
+
+# --- Post-processing (mirrors experiment2.yaml) ---
+postprocessing:
+  median_kernel: 5
+  min_gap: 3
+  min_duration: 3
+  merge_distance: 5
+  apply_domain: true
+  max_events: 6
+  verbose: false
+
+# --- Visualization ---
+visualization:
+  # BGR colors per detection class
+  class_colors:
+    Helicopter: [180, 180, 0]
+    Aircraft: [255, 160, 0]
+    Skydiver: [0, 220, 0]
+    Canopy: [0, 140, 255]
+  rotation_colors:
+    NORMAL: [180, 180, 180]
+    LEFT: [255, 80, 80]
+    RIGHT: [80, 80, 255]
+    BACK: [80, 220, 220]
+  keypoint_color: [0, 255, 255]
+  skeleton_color: [255, 255, 0]
+  keypoint_radius: 3
+  box_thickness: 2
+  font_scale: 0.6
+  panel_width: 420            # Panel layout: side-panel width in px
+  banner_seconds: 2.0         # How long an event banner stays on screen
